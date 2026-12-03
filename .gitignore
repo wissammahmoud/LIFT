@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.log
+.env
+.env.*
+
+# Local tooling, not part of the app
+.claude/
+scripts/dev-test.example.json
+
+# Personal reference material (not part of the app)
+*.zip
+*.pdf
+Wissam'sworkout reference screenshots/
