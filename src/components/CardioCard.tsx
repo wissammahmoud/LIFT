@@ -7,6 +7,7 @@ import { CARDIO_PLAN } from '../data/program'
 import { clock } from '../lib/dates'
 import { chime, unlockSound } from '../lib/sound'
 import { useStore } from '../lib/store'
+import { useGlidingBar } from '../lib/useSmooth'
 import type { Cardio, Workout } from '../lib/types'
 
 const range = (r: { min: number; max: number }) => `target ${r.min}–${r.max}`
@@ -106,10 +107,11 @@ function TreadmillTimer({
   onStop: () => void
   onDone: (minutes: number) => void
 }) {
-  const now = useNow(500)
+  const now = useNow(100)
   const total = (cardio.minutes ?? CARDIO_PLAN.minutes) * 60
   const started = cardio.timerStartedAt
-  const elapsed = started ? Math.min(total, (now - started) / 1000) : 0
+  const elapsed = started ? Math.max(0, Math.min(total, (now - started) / 1000)) : 0
+  const bar = useGlidingBar(elapsed / total, 1, (total - elapsed) * 1000, `${started}-${total}`)
 
   useEffect(() => {
     if (started && elapsed >= total) onDone(Math.round(total / 60))
@@ -123,7 +125,7 @@ function TreadmillTimer({
     )
   return (
     <div className="treadmill">
-      <div className="treadmill-bar" style={{ width: `${(elapsed / total) * 100}%` }} />
+      <div ref={bar} className="treadmill-bar" style={{ transform: `scaleX(${elapsed / total})` }} />
       <strong>{clock(total - elapsed)}</strong>
       <button onClick={onStop}>Cancel</button>
       <button onClick={() => onDone(Math.max(1, Math.round(elapsed / 60)))}>Finish now</button>

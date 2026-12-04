@@ -96,6 +96,15 @@ export default function Home() {
         <Stat label="Cardio" value={week.cardioMinutes} unit="min" />
       </div>
 
+      <Link className="row" to="/food">
+        <Icon name="barcode" />
+        <span>
+          <strong>Food (beta)</strong>
+          <small>Scan barcodes and track macros</small>
+        </span>
+        <Icon name="next" />
+      </Link>
+
       <Card delay={0.1}>
         <h2>Muscles this week</h2>
         <BodyMap figure={profile.figure} values={muscles} max={10} />

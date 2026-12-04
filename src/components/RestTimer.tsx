@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useStore } from '../lib/store'
 import { clock } from '../lib/dates'
 import { chime } from '../lib/sound'
+import { useGlidingBar } from '../lib/useSmooth'
 import { useNow } from './ui'
 
 export default function RestTimer() {
@@ -11,10 +12,11 @@ export default function RestTimer() {
 }
 
 function Pill({ endsAt, total }: { endsAt: number; total: number }) {
-  const now = useNow(250)
+  const now = useNow(100)
   const addRest = useStore((s) => s.addRest)
   const stopRest = useStore((s) => s.stopRest)
   const left = Math.max(0, (endsAt - now) / 1000)
+  const bar = useGlidingBar(left / total, 0, left * 1000, endsAt)
 
   useEffect(() => {
     if (left > 0) return
@@ -30,7 +32,7 @@ function Pill({ endsAt, total }: { endsAt: number; total: number }) {
       animate={{ y: 0, opacity: 1 }}
       exit={{ y: 80, opacity: 0 }}
     >
-      <div className="rest-bar" style={{ width: `${(left / total) * 100}%` }} />
+      <div ref={bar} className="rest-bar" style={{ transform: `scaleX(${left / total})` }} />
       <span>
         Rest <strong>{clock(Math.ceil(left))}</strong>
       </span>

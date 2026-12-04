@@ -4,7 +4,7 @@ import Icon from './Icon'
 import { useStore } from '../lib/store'
 
 const TABS = [
-  { to: '/', icon: 'home', label: 'Home', match: ['/', '/settings'] },
+  { to: '/', icon: 'home', label: 'Home', match: ['/', '/settings', '/food'] },
   { to: '/workout', icon: 'workout', label: 'Workout', match: ['/workout', '/session', '/finish'] },
   { to: '/progress', icon: 'progress', label: 'Progress', match: ['/progress', '/exercise', '/history'] },
   { to: '/body', icon: 'body', label: 'Body', match: ['/body'] },

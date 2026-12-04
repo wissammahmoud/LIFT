@@ -304,14 +304,14 @@ a.row:active { transform: scale(0.98); }
 .treadmill { position: relative; overflow: hidden; display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 8px 12px 14px; border-radius: 14px; background: var(--bg-deep); }
 .treadmill strong { flex: 1; font-family: var(--display); font-weight: 400; font-size: 1.8rem; font-variant-numeric: tabular-nums; }
 .treadmill button { min-height: 44px; padding: 0 12px; border-radius: 11px; background: var(--raised); font-size: 0.86rem; }
-.treadmill-bar { position: absolute; left: 0; bottom: 0; height: 5px; background: var(--accent); transition: width 0.5s linear; }
+.treadmill-bar { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; background: var(--accent); transform-origin: left; }
 
 /* rest + hold timers */
 .rest { position: fixed; z-index: 21; left: 0; right: 0; margin: 0 auto; bottom: calc(env(safe-area-inset-bottom) + 90px); width: min(580px, calc(100% - 28px)); overflow: hidden; display: flex; align-items: center; gap: 8px; padding: 8px 8px 10px 16px; border-radius: 18px; background: var(--bg-deep); border: 1px solid var(--accent); box-shadow: 0 10px 30px var(--shadow); }
 .rest span { flex: 1; }
 .rest strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; margin-left: 6px; }
 .rest button { min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--raised); }
-.rest-bar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); transition: width 0.25s linear; }
+.rest-bar { position: absolute; left: 0; bottom: 0; width: 100%; height: 4px; background: var(--accent); transform-origin: left; }
 .hold { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; background: var(--bg-deep); text-align: center; }
 .hold .btn { max-width: 360px; }
 .hold-phase { font-size: 1.3rem; color: var(--muted); margin: 6px 0 18px; }
@@ -422,3 +422,44 @@ a.row:active { transform: scale(0.98); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* food (beta) */
+.intake-kcal { font-family: var(--display); font-size: 2.8rem; line-height: 1.15; }
+.intake-kcal span { font-family: 'Outfit Variable', sans-serif; font-size: 1rem; color: var(--muted); margin-left: 4px; }
+.macro { margin-top: 8px; }
+.macro > div:first-child:not(.versus-track) { display: flex; justify-content: space-between; gap: 10px; font-size: 0.9rem; }
+.macro span { color: var(--muted); }
+.macro .versus-track { height: 10px; }
+.nutrients { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 14px; }
+.nutrients div { padding: 8px 12px; border-radius: 13px; background: var(--bg-deep); }
+.nutrients div.main { grid-column: 1 / -1; }
+.nutrients dt { color: var(--muted); font-size: 0.76rem; }
+.nutrients dd { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.nutrients em { font-style: normal; font-size: 0.74rem; font-weight: 500; color: var(--muted); }
+.food-row { width: 100%; text-align: left; padding-right: 14px; }
+.food-row strong, .food-row small { overflow-wrap: anywhere; }
+.food-pic { width: 44px; height: 44px; flex: none; display: grid; place-items: center; object-fit: contain; border-radius: 11px; background: var(--bg-deep); font-style: normal; }
+img.food-pic { background: #fff; }
+.food-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.food-head div { min-width: 0; }
+.food-head strong, .food-head small { display: block; overflow-wrap: anywhere; }
+.portions { margin-top: 10px; }
+.matches { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 0.9rem; }
+.matches span { flex: 1; }
+.matches button { min-width: 60px; min-height: 44px; border-radius: 13px; background: var(--raised); }
+.matches button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); font-weight: 750; }
+.sheet-body .segmented { margin-top: 10px; }
+.sheet-body > .segmented:first-child { margin-top: 0; }
+.scanner { position: relative; overflow: hidden; height: 230px; margin-top: 6px; border-radius: 18px; background: #000; }
+.scanner video { width: 100%; height: 100%; object-fit: cover; }
+.scanner i { position: absolute; left: 12%; right: 12%; top: 50%; height: 2px; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+.scanner span { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 0.8rem; color: #fff; text-shadow: 0 1px 4px #000; }
+.find-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.find-row .text { flex: 1; min-width: 0; }
+.find-row .btn { margin-top: 10px; min-height: 48px; }
+.saved-food { display: flex; align-items: center; gap: 4px; }
+.saved-food > button:first-child { flex: 1; min-width: 0; }
+.picker .saved-food > .icon-btn { width: 44px; justify-content: center; border: 0; padding: 0; }
+.picker button > span { min-width: 0; overflow-wrap: anywhere; }
+.basis { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 0.9rem; }
+.basis .num { width: 76px; height: 44px; text-align: center; font-weight: 700; background: var(--bg-deep); border: 1px solid var(--line); border-radius: 13px; }

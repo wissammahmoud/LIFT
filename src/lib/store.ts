@@ -61,7 +61,7 @@ interface State extends Data {
 
 const profile = (id: UserId, name: string): Profile => ({ id, name, figure: 'male', pass: null, restSeconds: 90 })
 
-const idb: StateStorage = {
+export const idb: StateStorage = {
   getItem: async (name) => (await idbGet<string>(name)) ?? null,
   setItem: (name, value) => idbSet(name, value),
   removeItem: (name) => del(name),

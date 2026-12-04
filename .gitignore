@@ -9,6 +9,8 @@ dist/
 scripts/dev-test.example.json
 
 # Personal reference material (not part of the app)
+pitch/
 *.zip
 *.pdf
 Wissam'sworkout reference screenshots/
+*.xlsx

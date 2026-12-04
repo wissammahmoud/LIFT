@@ -15,6 +15,7 @@ import ExerciseDetail from './pages/ExerciseDetail'
 import History from './pages/History'
 import WorkoutDetail from './pages/WorkoutDetail'
 import Body from './pages/Body'
+import Food from './pages/Food'
 import Partner from './pages/Partner'
 import Settings from './pages/Settings'
 
@@ -67,6 +68,7 @@ export default function App() {
             <Route path="/history" element={<History />} />
             <Route path="/history/:id" element={<WorkoutDetail />} />
             <Route path="/body" element={<Body />} />
+            <Route path="/food" element={<Food />} />
             <Route path="/partner" element={<Partner />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
