@@ -150,11 +150,29 @@ export function cleanBarcode(input: string): string | null {
   return /^\d{8,14}$/.test(digits) ? digits : null
 }
 
+/**
+ * The search service matches plain words against product names but not brands, so each word is
+ * also tried as part of a brand. Brand matching is case sensitive, hence the three spellings.
+ */
+function nameOrBrand(word: string): string {
+  // Very short words match far too many brands, and Arabic in a brand pattern matches everything.
+  if (word.length < 3 || !/^[a-z0-9]*[a-z][a-z0-9]*$/.test(word)) return word
+  const spellings = [word, word[0].toUpperCase() + word.slice(1), word.toUpperCase()]
+  return `(${[word, ...new Set(spellings.map((s) => `brands:*${s}*`))].join(' OR ')})`
+}
+
 export function searchQuery(input: string, lebanonOnly: boolean): string | null {
   // Punctuation has a special meaning to the search service, so only words are sent.
-  const words = input.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean).join(' ')
-  if (!words) return null
-  return lebanonOnly ? `${words} countries:"en:lebanon"` : words
+  const words = input
+    .toLowerCase()
+    .replace(/['’]s\b/g, '')
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 6)
+  if (!words.length) return null
+  const query = words.map(nameOrBrand).join(' ')
+  return lebanonOnly ? `${query} countries:"en:lebanon"` : query
 }
 
 export class FoodError extends Error {}
@@ -162,6 +180,8 @@ export class FoodError extends Error {}
 const FIELDS = 'code,product_name,brands,nutriments,serving_quantity,image_front_small_url'
 const BUSY = 'Open Food Facts is busy or has hit its limit. Wait a minute, or enter the food by hand.'
 const OFFLINE = 'Could not reach Open Food Facts. Check your connection, or enter the food by hand.'
+
+const NO_ARABIC = 'Search cannot read Arabic yet. Type the name in English or French, or scan the barcode.'
 
 async function request(url: string, fetcher: typeof fetch): Promise<Response> {
   try {
@@ -190,9 +210,12 @@ export async function lookupBarcode(code: string, fetcher: typeof fetch = fetch)
 }
 
 export async function searchFoods(input: string, lebanonOnly: boolean, fetcher: typeof fetch = fetch): Promise<Food[]> {
+  // The service ignores Arabic words, which would list unrelated products as matches.
+  if (/\p{Script=Arabic}/u.test(input)) throw new FoodError(NO_ARABIC)
   const query = searchQuery(input, lebanonOnly)
   if (!query) return []
-  const params = new URLSearchParams({ q: query, page_size: '20', fields: FIELDS })
+  // Without French, many products sold in Lebanon are missed.
+  const params = new URLSearchParams({ q: query, langs: 'en,fr', page_size: '40', fields: FIELDS })
   const data = await body(await request(`https://search.openfoodfacts.org/search?${params}`, fetcher))
   const hits = Array.isArray(data.hits) ? data.hits : []
   const foods = hits.map(fromOff).filter((f): f is Food => !!f && f.name !== 'Unnamed product')

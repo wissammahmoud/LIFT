@@ -59,9 +59,16 @@ describe('lookups', () => {
     expect(cleanBarcode('labneh')).toBeNull()
     expect(cleanBarcode('123')).toBeNull()
   })
+  it('looks for each word in the name or the brand', () => {
+    expect(searchQuery('Taanayel greek', false)).toBe(
+      '(taanayel OR brands:*taanayel* OR brands:*Taanayel* OR brands:*TAANAYEL*) (greek OR brands:*greek* OR brands:*Greek* OR brands:*GREEK*)',
+    )
+    expect(searchQuery('oat', true)).toBe('(oat OR brands:*oat* OR brands:*Oat* OR brands:*OAT*) countries:"en:lebanon"')
+  })
   it('sends only words to the search', () => {
-    expect(searchQuery('Goat "labneh": (200g)!', true)).toBe('goat labneh 200g countries:"en:lebanon"')
+    expect(searchQuery('"al": (50)!', false)).toBe('al 50')
     expect(searchQuery('لبنة', false)).toBe('لبنة')
+    expect(searchQuery("Kellogg's", false)).not.toContain(' s')
     expect(searchQuery(' ?! ', true)).toBeNull()
   })
   it('reads a found product', async () => {
@@ -73,6 +80,9 @@ describe('lookups', () => {
   it('reports a busy service as an error, not as "not found"', async () => {
     await expect(lookupBarcode(raw.code, reply(503, {}))).rejects.toThrow('busy')
     await expect(searchFoods('labneh', true, reply(429, {}))).rejects.toThrow('busy')
+  })
+  it('says that Arabic cannot be searched instead of listing unrelated products', async () => {
+    await expect(searchFoods('لبنة', true, reply(200, { hits: [raw] }))).rejects.toThrow('Arabic')
   })
   it('lists named results, complete ones first', async () => {
     const hits = [{ code: '3', product_name: 'Half filled' }, raw, { code: '2' }]
