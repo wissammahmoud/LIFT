@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import Icon from './Icon'
+import { readPhoto } from '../lib/barcodeReader'
 import { cleanBarcode, FoodError, lookupBarcode, type Food } from '../lib/food'
 import { EMPTY_BOOK, useFood } from '../lib/foodStore'
 import { useUser } from '../lib/store'
@@ -28,6 +29,7 @@ export default function ScanScreen({
   const checked = useFood((s) => s.checked)
   const [status, setStatus] = useState<Status>(null)
   const [typed, setTyped] = useState('')
+  const [run, setRun] = useState(0)
   const latest = useRef(0)
   const opened = useRef({ code: '', at: 0 })
 
@@ -64,6 +66,24 @@ export default function ScanScreen({
     }
   }
 
+  const photo = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    // The phone's camera app takes the camera over, so the live picture is started again.
+    setRun((n) => n + 1)
+    const mine = ++latest.current
+    setStatus({ name: 'looking' })
+    try {
+      const code = await readPhoto(file)
+      if (mine !== latest.current) return
+      if (code) return find(code)
+      setStatus({ name: 'problem', text: 'No barcode found in that photo. Get the bars sharp and try again.' })
+    } catch {
+      if (mine === latest.current) setStatus({ name: 'problem', text: 'That photo could not be read. Type the number instead.' })
+    }
+  }
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
     find(typed)
@@ -73,7 +93,7 @@ export default function ScanScreen({
     <>
       {active && (
         <Suspense fallback={<div className="camera" />}>
-          <BarcodeScanner reading={!status} onCode={(code) => find(code, true)} />
+          <BarcodeScanner key={run} reading={!status} onCode={(code) => find(code, true)} />
         </Suspense>
       )}
 
@@ -99,7 +119,15 @@ export default function ScanScreen({
             </p>
           )}
         </div>
-        {!status && <p className="aim-hint">Any angle works. No need to line it up.</p>}
+        {!status && (
+          <>
+            <p className="aim-hint">Any angle works. No need to line it up.</p>
+            <label className="btn ghost aim-photo">
+              Not scanning? Take a photo
+              <input type="file" accept="image/*" capture="environment" onChange={photo} />
+            </label>
+          </>
+        )}
         {(status?.name === 'missing' || status?.name === 'problem') && (
           <div className="aim-card" role="status">
             <p>{status.name === 'missing' ? `No match for barcode ${status.code} yet.` : status.text}</p>

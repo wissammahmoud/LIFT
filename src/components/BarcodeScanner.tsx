@@ -1,7 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Reading } from './barcode.worker'
+import { createReader, frameOf } from '../lib/barcodeReader'
 
 const TYPE_INSTEAD = 'Type the number under the bars instead.'
+
+type Zoomable = { zoom?: { min: number; max: number } }
+
+/**
+ * iPhones with several back lenses offer them as one camera that changes lens by itself when
+ * something is close. The default camera cannot, so small barcodes stay blurred.
+ */
+async function closeUpCamera(current: MediaStream, open: (which: MediaTrackConstraints) => Promise<MediaStream>) {
+  try {
+    const found = (await navigator.mediaDevices.enumerateDevices()).find(
+      (d) => d.kind === 'videoinput' && /back (triple|dual wide) camera/i.test(d.label),
+    )
+    if (!found || current.getVideoTracks()[0]?.getSettings().deviceId === found.deviceId) return null
+    return await open({ deviceId: { exact: found.deviceId } })
+  } catch {
+    return null
+  }
+}
 
 /** Live camera picture that reports product barcodes while `reading` is true. */
 export default function BarcodeScanner({ reading, onCode }: { reading: boolean; onCode: (code: string) => void }) {
@@ -11,6 +29,12 @@ export default function BarcodeScanner({ reading, onCode }: { reading: boolean; 
   const wanted = useRef(reading)
   wanted.current = reading
   const [error, setError] = useState('')
+  const [zoom, setZoom] = useState(0)
+  const [details, setDetails] = useState('')
+  const track = useRef<MediaStreamTrack>(undefined)
+  const tune = (setting: object) => {
+    track.current?.applyConstraints({ advanced: [setting as MediaTrackConstraintSet] }).catch(() => {})
+  }
 
   useEffect(() => {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -25,13 +49,7 @@ export default function BarcodeScanner({ reading, onCode }: { reading: boolean; 
     const canvas = document.createElement('canvas')
     const context = canvas.getContext('2d', { willReadFrequently: true })!
 
-    const reader = new Worker(new URL('./barcode.worker.ts', import.meta.url), { type: 'module' })
-    const read = (frame: ImageData) =>
-      new Promise<Reading>((resolve) => {
-        reader.onmessage = (e: MessageEvent<Reading>) => resolve(e.data)
-        reader.onerror = () => resolve({ failed: true })
-        reader.postMessage(frame, [frame.data.buffer])
-      })
+    const reader = createReader()
 
     let stream: MediaStream | undefined
     let timer = 0
@@ -39,27 +57,21 @@ export default function BarcodeScanner({ reading, onCode }: { reading: boolean; 
     let seen = ''
     const release = () => stream?.getTracks().forEach((t) => t.stop())
 
-    // The reader searches across and down, which misses a barcode held diagonally, so every
-    // other look turns the middle of the picture by 45 degrees.
-    let looks = 0
-    const picture = () => {
-      const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight))
-      const width = Math.round(video.videoWidth * scale)
-      const height = Math.round(video.videoHeight * scale)
-      const turned = looks++ % 2 === 1
-      // Changing the canvas size also clears any earlier turn.
-      canvas.width = turned ? Math.min(width, height) : width
-      canvas.height = turned ? canvas.width : height
-      context.translate(canvas.width / 2, canvas.height / 2)
-      if (turned) context.rotate(Math.PI / 4)
-      context.drawImage(video, -width / 2, -height / 2, width, height)
-      return context.getImageData(0, 0, canvas.width, canvas.height)
-    }
+    // Three kinds of look take turns: the middle in full detail (where the target square is),
+    // the whole picture, and the middle turned by 45 degrees for a barcode held diagonally.
+    const looks = [{ longest: 1080, middle: 1 }, { longest: 1280 }, { longest: 1000, middle: 1, turn: Math.PI / 4 }]
+    let count = 0
+    let began = 0
 
     const look = async () => {
       let wait = 60
       if (wanted.current && video.videoWidth) {
-        const reading = await read(picture())
+        if (video.paused) video.play().catch(() => {})
+        const reading = await reader.read(frameOf(context, video, video.videoWidth, video.videoHeight, looks[count++ % looks.length]))
+        const seconds = (performance.now() - began) / 1000
+        // Shown only when scanning drags on, so a screenshot says what the camera is doing.
+        if (!over && seconds > 8)
+          setDetails(`${video.videoWidth}×${video.videoHeight} · ${(track.current?.label || 'camera').slice(0, 28)} · ${(count / seconds).toFixed(1)} looks/s`)
         if ('failed' in reading) {
           if (!over) setError(`The barcode reader could not load. ${TYPE_INSTEAD}`)
           return release()
@@ -78,18 +90,31 @@ export default function BarcodeScanner({ reading, onCode }: { reading: boolean; 
       if (!over) timer = window.setTimeout(look, wait)
     }
 
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } })
-      .then(async (opened) => {
-        stream = opened
+    const camera = (which: MediaTrackConstraints) =>
+      navigator.mediaDevices.getUserMedia({ video: { ...which, width: { ideal: 1920 }, height: { ideal: 1080 } } })
+
+    camera({ facingMode: { ideal: 'environment' } })
+      .then(async (first) => {
+        stream = first
         if (over) return release()
-        // Not every phone offers this; the ones that do keep small print sharp.
-        opened
-          .getVideoTracks()[0]
-          ?.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] })
-          .catch(() => {})
-        video.srcObject = opened
+        const better = await closeUpCamera(first, camera)
+        if (better) {
+          release()
+          stream = better
+        }
+        if (over) return release()
+        track.current = stream.getVideoTracks()[0]
+        // Not every phone offers these; the ones that do keep small print sharp.
+        tune({ focusMode: 'continuous' })
+        // Zoomed in, the packet can be held far enough away for the lens to focus.
+        const range = (track.current?.getCapabilities?.() as Zoomable | undefined)?.zoom
+        if (range && range.max >= 2) {
+          tune({ zoom: 2 })
+          setZoom(2)
+        }
+        video.srcObject = stream
         await video.play()
+        began = performance.now()
         if (!over) look()
       })
       .catch((e: Error) => {
@@ -107,7 +132,7 @@ export default function BarcodeScanner({ reading, onCode }: { reading: boolean; 
     return () => {
       over = true
       clearTimeout(timer)
-      reader.terminate()
+      reader.close()
       release()
       video.remove()
     }
@@ -115,6 +140,20 @@ export default function BarcodeScanner({ reading, onCode }: { reading: boolean; 
 
   return (
     <div className="camera" ref={box}>
+      {zoom > 0 && !error && (
+        <button
+          className="camera-zoom"
+          onClick={() => {
+            const next = zoom === 2 ? 1 : 2
+            tune({ zoom: next })
+            setZoom(next)
+          }}
+          aria-label={`Zoom ${zoom} times. Change zoom`}
+        >
+          {zoom}×
+        </button>
+      )}
+      {details && reading && !error && <p className="camera-info">{details}</p>}
       {error && (
         <p className="camera-error" role="alert">
           {error}
