@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { cleanBarcode, fromBasis, fromOff, lookupBarcode, scale, searchFoods, searchQuery, totals, type Entry, type Food } from './food'
+import {
+  amountGrams,
+  cleanBarcode,
+  energySplit,
+  fromBasis,
+  fromOff,
+  lookupBarcode,
+  scale,
+  searchFoods,
+  searchQuery,
+  servingSizes,
+  splitAmount,
+  totals,
+  type Entry,
+  type Food,
+} from './food'
 
 const raw = {
   code: '5283003400052',
@@ -22,6 +37,7 @@ describe('Open Food Facts products', () => {
   })
   it('reads brands from the search service', () => {
     expect(fromOff({ ...raw, brands: ['xx:Al Raii'] })!.brand).toBe('Al Raii')
+    expect(fromOff({ ...raw, brands: ['xx:taanayel-les-fermes'] })!.brand).toBe('Taanayel Les Fermes')
   })
   it('converts kilojoules when calories are missing', () => {
     expect(fromOff({ code: '1', nutriments: { energy_100g: 418.4 } })!.per100.kcal).toBe(100)
@@ -50,6 +66,24 @@ describe('macros', () => {
   })
   it('refuses values that cannot fit in the weight', () => {
     expect(fromBasis({ protein: 40 }, 30).problem).toContain('Protein')
+  })
+})
+
+describe('portions', () => {
+  it('offers the serving first, then 100 g and single grams', () => {
+    expect(servingSizes(16.67).map((s) => s.label)).toEqual(['1 serving (16.7 g)', '100 g', '1 g'])
+    expect(servingSizes(100).map((s) => s.size)).toEqual([100, 1])
+  })
+  it('reads a logged weight back as servings when it fits', () => {
+    expect(splitAmount(16.67, 16.67)).toEqual({ size: 16.67, count: 1 })
+    expect(splitAmount(50.01, 16.67)).toEqual({ size: 16.67, count: 3 })
+    expect(splitAmount(200)).toEqual({ size: 100, count: 2 })
+    expect(splitAmount(35, 16.67)).toEqual({ size: 1, count: 35 })
+    expect(amountGrams({ size: 16.67, count: 1.5 })).toBe(25.01)
+  })
+  it('splits the energy between the macros only when all are known', () => {
+    expect(energySplit({ carbs: 50, fat: 0, protein: 50 })).toEqual({ carbs: 0.5, fat: 0, protein: 0.5 })
+    expect(energySplit({ carbs: 50, protein: 50 })).toBeNull()
   })
 })
 

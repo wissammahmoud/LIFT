@@ -1,5 +1,6 @@
 const PATHS: Record<string, string> = {
   home: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10',
+  search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4',
   barcode: 'M4 6v12M8 6v12M11 6v12M15 6v12M17.500 6v12M20 6v12',
   workout: 'M3 10v4M6 7v10M6 12h12M18 7v10M21 10v4',
   progress: 'M4 20V4M4 20h16M8 15l4-5 3 3 5-6',

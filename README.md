@@ -46,4 +46,4 @@ Sign in with the username `wissam` or `joudi`. There is no preset password: the 
 - Muscle figure shapes: [react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter), MIT, © 2022 ELABBASSI Hicham.
 - Fonts: Outfit and Anton, SIL Open Font License.
 - Food data: [Open Food Facts](https://world.openfoodfacts.org), Open Database License; product photos CC BY-SA.
-- Barcode reading: [ZXing](https://github.com/zxing-js/library) (`@zxing/browser`, `@zxing/library`).
+- Barcode reading: [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT), built from [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp) (Apache-2.0).

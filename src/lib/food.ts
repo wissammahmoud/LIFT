@@ -63,6 +63,10 @@ function amount(value: unknown, max: number): number | undefined {
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
+/** Some brands are stored as web addresses ("taanayel-les-fermes"), so those are written normally. */
+const brandName = (brand: string) =>
+  /^[a-z0-9]+(-[a-z0-9]+)*$/.test(brand) ? brand.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') : brand
+
 /** Turns an Open Food Facts product into our shape. */
 export function fromOff(raw: unknown): Food | null {
   if (!raw || typeof raw !== 'object') return null
@@ -83,7 +87,7 @@ export function fromOff(raw: unknown): Food | null {
 
   // The product service sends brands as "A,B"; the search service as ["xx:A", "xx:B"].
   const brands = Array.isArray(p.brands) ? p.brands : text(p.brands).split(',')
-  const brand = text(brands[0]).replace(/^[a-z]{2}:/, '')
+  const brand = brandName(text(brands[0]).replace(/^[a-z]{2}:/, ''))
   const serving = amount(p.serving_quantity, 2000)
   const image = text(p.image_front_small_url)
 
@@ -145,6 +149,37 @@ export function fromBasis(values: Nutrients, basis: number): { per100: Nutrients
   return { per100 }
 }
 
+const trim = (n: number) => Math.round(n * 10) / 10
+
+/** The portion sizes offered for a food. A count of 1 g steps covers any other amount. */
+export function servingSizes(serving?: number): { size: number; label: string }[] {
+  const sizes = serving && serving !== 100 && serving !== 1 ? [{ size: serving, label: `1 serving (${trim(serving)} g)` }] : []
+  return [...sizes, { size: 100, label: '100 g' }, { size: 1, label: '1 g' }]
+}
+
+export interface Amount {
+  size: number
+  count: number
+}
+
+export const amountGrams = (a: Amount) => round(a.size * a.count)
+
+/** Reads a logged weight back as "how many of which size". */
+export function splitAmount(grams: number, serving?: number): Amount {
+  if (serving && serving !== 1) {
+    const quarters = (grams / serving) * 4
+    if (quarters >= 1 && Math.abs(quarters - Math.round(quarters)) < 0.02) return { size: serving, count: Math.round(quarters) / 4 }
+  }
+  return grams >= 100 && grams % 100 === 0 ? { size: 100, count: grams / 100 } : { size: 1, count: grams }
+}
+
+/** Share of the energy that comes from each macro; null when any of them is unknown. */
+export function energySplit({ carbs, fat, protein }: Nutrients) {
+  if (carbs === undefined || fat === undefined || protein === undefined) return null
+  const all = carbs * 4 + fat * 9 + protein * 4
+  return all ? { carbs: (carbs * 4) / all, fat: (fat * 9) / all, protein: (protein * 4) / all } : null
+}
+
 export function cleanBarcode(input: string): string | null {
   const digits = input.replace(/[\s-]/g, '')
   return /^\d{8,14}$/.test(digits) ? digits : null
@@ -178,8 +213,8 @@ export function searchQuery(input: string, lebanonOnly: boolean): string | null 
 export class FoodError extends Error {}
 
 const FIELDS = 'code,product_name,brands,nutriments,serving_quantity,image_front_small_url'
-const BUSY = 'Open Food Facts is busy or has hit its limit. Wait a minute, or enter the food by hand.'
-const OFFLINE = 'Could not reach Open Food Facts. Check your connection, or enter the food by hand.'
+const BUSY = 'The food search is busy. Wait a minute, or enter the food by hand.'
+const OFFLINE = 'No connection to the food search. Check your internet, or enter the food by hand.'
 
 const NO_ARABIC = 'Search cannot read Arabic yet. Type the name in English or French, or scan the barcode.'
 

@@ -95,6 +95,13 @@ export default function Settings() {
         Sign out
       </button>
       <p className="muted small center">Muscle figure shapes: react-native-body-highlighter, MIT licence, © 2022 ELABBASSI Hicham.</p>
+      <p className="muted small center">
+        Food data:{' '}
+        <a href="https://world.openfoodfacts.org" target="_blank" rel="noreferrer">
+          <u>Open Food Facts</u>
+        </a>
+        , Open Database License; photos CC BY-SA. Barcode reading: ZXing-C++ (Apache-2.0) and zxing-wasm (MIT).
+      </p>
 
       <Confirm
         open={!!pending}
