@@ -5,22 +5,27 @@ import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 // Served with the app rather than from a public CDN, so scanning also works offline.
 prepareZXingModule({ overrides: { locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? wasmUrl : prefix + path) } })
 
-// The whole picture is searched at any angle, so the barcode never has to be lined up.
+// The picture is searched across and down, so the barcode never has to be lined up.
 const OPTIONS: ReaderOptions = {
   formats: ['EAN13', 'EAN8', 'UPCA', 'UPCE'],
   tryHarder: true,
   tryRotate: true,
-  tryInvert: true,
   tryDownscale: true,
   maxNumberOfSymbols: 1,
 }
 
+export interface Request {
+  frame: ImageData
+  /** Also look for light bars on a dark background, which takes longer. */
+  inverted: boolean
+}
+
 export type Reading = { code: string } | { failed: true }
 
-self.onmessage = async (event: MessageEvent<ImageData>) => {
+self.onmessage = async (event: MessageEvent<Request>) => {
   let reading: Reading
   try {
-    const [hit] = await readBarcodes(event.data, OPTIONS)
+    const [hit] = await readBarcodes(event.data.frame, { ...OPTIONS, tryInvert: event.data.inverted })
     reading = { code: hit?.isValid ? hit.text : '' }
   } catch {
     reading = { failed: true }

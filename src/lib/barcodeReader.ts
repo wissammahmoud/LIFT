@@ -1,14 +1,14 @@
 /** Talks to the background barcode reader, for the live camera and for single photos. */
-import type { Reading } from '../components/barcode.worker'
+import type { Reading, Request } from '../components/barcode.worker'
 
 export function createReader() {
   const worker = new Worker(new URL('../components/barcode.worker.ts', import.meta.url), { type: 'module' })
   return {
-    read: (frame: ImageData) =>
+    read: (frame: ImageData, inverted = true) =>
       new Promise<Reading>((resolve) => {
         worker.onmessage = (e: MessageEvent<Reading>) => resolve(e.data)
         worker.onerror = () => resolve({ failed: true })
-        worker.postMessage(frame, [frame.data.buffer])
+        worker.postMessage({ frame, inverted } satisfies Request, [frame.data.buffer])
       }),
     close: () => worker.terminate(),
   }
