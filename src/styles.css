@@ -545,6 +545,7 @@ img.food-pic { background: #fff; }
 .camera-zoom { position: absolute; z-index: 2; right: 16px; top: calc(env(safe-area-inset-top) + 76px); width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(0, 0, 0, 0.55); color: #fff; font: inherit; font-weight: 700; }
 .camera-torch { position: absolute; z-index: 2; right: 16px; top: calc(env(safe-area-inset-top) + 132px); width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(0, 0, 0, 0.55); color: #fff; font: inherit; font-size: 0.72rem; font-weight: 700; }
 .camera-torch.on { background: #fff; color: #000; }
+.camera-resume { position: absolute; z-index: 2; left: 50%; top: 40%; transform: translateX(-50%); }
 .camera-info { position: absolute; z-index: 1; left: 16px; right: 76px; top: calc(env(safe-area-inset-top) + 82px); font-size: 0.72rem; color: rgba(255, 255, 255, 0.75); text-shadow: 0 1px 4px #000; }
 .aim-photo { position: relative; z-index: 2; pointer-events: auto; color: #fff; border-color: rgba(255, 255, 255, 0.35); background: rgba(0, 0, 0, 0.55); font-size: 0.9rem; overflow: hidden; }
 .aim-photo input { position: absolute; inset: 0; opacity: 0; font-size: 0; }

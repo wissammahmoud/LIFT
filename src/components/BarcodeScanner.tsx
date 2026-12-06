@@ -3,26 +3,41 @@ import { createReader, frameOf } from '../lib/barcodeReader'
 
 const TYPE_INSTEAD = 'Type the number under the bars instead.'
 
+declare const __BUILD__: string
+
 type Abilities = { zoom?: { min: number; max: number }; torch?: boolean }
 
 const MANY_LENSES = /back (triple|dual wide|dual) camera/i
 const BACK = /back|rear|environment/i
 const SMALL_LENS = /ultra|telephoto/i
 
+type Open = (which: MediaTrackConstraints) => Promise<MediaStream>
+
 /**
- * Makes sure the camera is one on the back. iPhones with several back lenses offer them as one
+ * Opens a camera on the back of the phone. iPhones with several back lenses offer them as one
  * camera that changes lens by itself when something is close, which keeps small barcodes sharp.
+ * Only a device with no back camera at all (a computer) ends up with another one.
  */
-async function backCamera(current: MediaStream, open: (which: MediaTrackConstraints) => Promise<MediaStream>) {
+async function openBackCamera(open: Open): Promise<MediaStream> {
+  const first = await open({ facingMode: { exact: 'environment' } }).catch(() => open({ facingMode: { ideal: 'environment' } }))
+  const track = first.getVideoTracks()[0]
+  const wrongSide = track?.getSettings().facingMode === 'user' || /front|user/i.test(track?.label ?? '')
+  let backs: MediaDeviceInfo[] = []
   try {
-    const track = current.getVideoTracks()[0]
-    const facing = track?.getSettings().facingMode === 'user' || /front|user/i.test(track?.label ?? '')
-    const backs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && BACK.test(d.label))
-    const found = backs.find((d) => MANY_LENSES.test(d.label)) ?? (facing ? (backs.find((d) => !SMALL_LENS.test(d.label)) ?? backs[0]) : undefined)
-    if (!found || track?.getSettings().deviceId === found.deviceId) return null
-    return await open({ deviceId: { exact: found.deviceId } })
+    // Camera names are only given out once the camera has been allowed, which it now is.
+    backs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && BACK.test(d.label))
   } catch {
-    return null
+    /* keep what was opened */
+  }
+  const better = backs.find((d) => MANY_LENSES.test(d.label)) ?? (wrongSide ? (backs.find((d) => !SMALL_LENS.test(d.label)) ?? backs[0]) : undefined)
+  if (!better || track?.getSettings().deviceId === better.deviceId) return first
+  // A phone lets one request use its camera at a time, so the first is let go before the next.
+  first.getTracks().forEach((t) => t.stop())
+  try {
+    return await open({ deviceId: { exact: better.deviceId } })
+  } catch (e) {
+    if (wrongSide) throw new Error('back camera')
+    return open({ facingMode: { ideal: 'environment' } })
   }
 }
 
@@ -89,9 +104,9 @@ export default function BarcodeScanner({ reading, onCode }: { reading: boolean; 
         if (over) return
         const now = performance.now()
         const seconds = (now - began) / 1000
-        // Shown only when scanning drags on, so a screenshot says what the camera is doing.
+        // Refreshed once scanning drags on, so a screenshot says what the camera is doing.
         if (seconds > 8)
-          setDetails(`${video.videoWidth}×${video.videoHeight} · ${(track.current?.label || 'camera').slice(0, 28)} · ${(count / seconds).toFixed(1)} looks/s`)
+          setDetails(`${(track.current?.label || 'camera').slice(0, 24)} · ${video.videoWidth}×${video.videoHeight} · ${(count / seconds).toFixed(1)}/s · v${__BUILD__}`)
         if ('failed' in reading) {
           over = true
           setError(`The barcode reader could not load. ${TYPE_INSTEAD}`)
@@ -115,17 +130,9 @@ export default function BarcodeScanner({ reading, onCode }: { reading: boolean; 
     const camera = (which: MediaTrackConstraints) =>
       navigator.mediaDevices.getUserMedia({ video: { ...which, width: { ideal: 1920 }, height: { ideal: 1080 } } })
 
-    // The back camera is required; only a device without one (a computer) falls back to any camera.
-    camera({ facingMode: { exact: 'environment' } })
-      .catch(() => camera({ facingMode: { ideal: 'environment' } }))
-      .then(async (first) => {
-        stream = first
-        if (over) return release()
-        const better = await backCamera(first, camera)
-        if (better) {
-          release()
-          stream = better
-        }
+    openBackCamera(camera)
+      .then(async (opened) => {
+        stream = opened
         if (over) return release()
         track.current = stream.getVideoTracks()[0]
         // Not every phone offers these; the ones that do keep small print sharp.
@@ -141,6 +148,7 @@ export default function BarcodeScanner({ reading, onCode }: { reading: boolean; 
         video.srcObject = stream
         await video.play()
         began = performance.now()
+        setDetails(`${(track.current?.label || 'camera').slice(0, 24)} · ${video.videoWidth}×${video.videoHeight} · v${__BUILD__}`)
         await Promise.all(ready)
         if (!over) readers.forEach((_, i) => look(i))
       })
@@ -152,7 +160,9 @@ export default function BarcodeScanner({ reading, onCode }: { reading: boolean; 
             ? `Camera permission was refused. ${TYPE_INSTEAD}`
             : e.name === 'NotFoundError'
               ? `No camera found. ${TYPE_INSTEAD}`
-              : `The camera could not start. ${TYPE_INSTEAD}`,
+              : e.message === 'back camera'
+                ? `The back camera could not be opened. Close other apps using the camera, or take a photo instead.`
+                : `The camera could not start. ${TYPE_INSTEAD}`,
         )
       })
 

@@ -31,6 +31,8 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   base: './',
+  // Shown on the camera screen, so a screenshot says which version of the app is running.
+  define: { __BUILD__: JSON.stringify(new Date().toISOString().slice(5, 16).replace(/[-:T]/g, '')) },
   plugins: [react(), serviceWorker()],
   optimizeDeps: {
     include: [

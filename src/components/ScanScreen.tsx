@@ -30,6 +30,8 @@ export default function ScanScreen({
   const [status, setStatus] = useState<Status>(null)
   const [typed, setTyped] = useState('')
   const [run, setRun] = useState(0)
+  /** The phone's camera app cannot open while this page is using the camera. */
+  const [paused, setPaused] = useState(false)
   const latest = useRef(0)
   const opened = useRef({ code: '', at: 0 })
 
@@ -70,7 +72,8 @@ export default function ScanScreen({
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
-    // The phone's camera app takes the camera over, so the live picture is started again.
+    // The live picture starts again, now that the phone's camera app is finished with the camera.
+    setPaused(false)
     setRun((n) => n + 1)
     const mine = ++latest.current
     setStatus({ name: 'looking' })
@@ -91,7 +94,14 @@ export default function ScanScreen({
 
   return (
     <>
-      {active && (
+      {active && paused && (
+        <div className="camera">
+          <button className="btn primary camera-resume" onClick={() => setPaused(false)}>
+            Start the camera again
+          </button>
+        </div>
+      )}
+      {active && !paused && (
         <Suspense fallback={<div className="camera" />}>
           <BarcodeScanner key={run} reading={!status} onCode={(code) => find(code, true)} />
         </Suspense>
@@ -122,7 +132,7 @@ export default function ScanScreen({
         {!status && (
           <>
             <p className="aim-hint">Any angle works. No need to line it up.</p>
-            <label className="btn ghost aim-photo">
+            <label className="btn ghost aim-photo" onClick={() => setPaused(true)}>
               Not scanning? Take a photo
               <input type="file" accept="image/*" capture="environment" onChange={photo} />
             </label>
