@@ -13,15 +13,42 @@ const SMALL_LENS = /ultra|telephoto/i
 
 type Open = (which: MediaTrackConstraints) => Promise<MediaStream>
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const stop = (stream: MediaStream) => stream.getTracks().forEach((t) => t.stop())
+const onFront = (stream: MediaStream) => {
+  const track = stream.getVideoTracks()[0]
+  return track?.getSettings().facingMode === 'user' || /front|user|facetime/i.test(track?.label ?? '')
+}
+
+/** Tries a camera a few times, because a phone takes a moment to let go of the one before. */
+async function retry(open: Open, which: MediaTrackConstraints): Promise<MediaStream | null> {
+  for (const pause of [150, 400, 800]) {
+    await wait(pause)
+    try {
+      const stream = await open(which)
+      if (!onFront(stream)) return stream
+      stop(stream)
+    } catch {
+      /* try again */
+    }
+  }
+  return null
+}
+
 /**
- * Opens a camera on the back of the phone. iPhones with several back lenses offer them as one
- * camera that changes lens by itself when something is close, which keeps small barcodes sharp.
- * Only a device with no back camera at all (a computer) ends up with another one.
+ * Opens a camera on the back of the phone, never the front one when a back one exists. iPhones
+ * with several back lenses also offer them as one camera that changes lens by itself when
+ * something is close, which keeps small barcodes sharp; that one is used when it opens.
  */
 async function openBackCamera(open: Open): Promise<MediaStream> {
-  const first = await open({ facingMode: { exact: 'environment' } }).catch(() => open({ facingMode: { ideal: 'environment' } }))
-  const track = first.getVideoTracks()[0]
-  const wrongSide = track?.getSettings().facingMode === 'user' || /front|user/i.test(track?.label ?? '')
+  let first: MediaStream
+  try {
+    first = await open({ facingMode: { exact: 'environment' } })
+  } catch (e) {
+    if ((e as Error).name === 'NotAllowedError') throw e
+    // No camera counts as a back one, as on a computer.
+    first = await open({})
+  }
   let backs: MediaDeviceInfo[] = []
   try {
     // Camera names are only given out once the camera has been allowed, which it now is.
@@ -29,16 +56,15 @@ async function openBackCamera(open: Open): Promise<MediaStream> {
   } catch {
     /* keep what was opened */
   }
-  const better = backs.find((d) => MANY_LENSES.test(d.label)) ?? (wrongSide ? (backs.find((d) => !SMALL_LENS.test(d.label)) ?? backs[0]) : undefined)
-  if (!better || track?.getSettings().deviceId === better.deviceId) return first
+  const front = onFront(first)
+  const better = backs.find((d) => MANY_LENSES.test(d.label)) ?? (front ? (backs.find((d) => !SMALL_LENS.test(d.label)) ?? backs[0]) : undefined)
+  if (!better || first.getVideoTracks()[0]?.getSettings().deviceId === better.deviceId) return first
   // A phone lets one request use its camera at a time, so the first is let go before the next.
-  first.getTracks().forEach((t) => t.stop())
-  try {
-    return await open({ deviceId: { exact: better.deviceId } })
-  } catch (e) {
-    if (wrongSide) throw new Error('back camera')
-    return open({ facingMode: { ideal: 'environment' } })
-  }
+  stop(first)
+  const switched = (await retry(open, { deviceId: { exact: better.deviceId } })) ?? (await retry(open, { facingMode: { exact: 'environment' } }))
+  if (switched) return switched
+  if (backs.length) throw new Error('back camera')
+  return open({})
 }
 
 /** Live camera picture that reports product barcodes while `reading` is true. */
