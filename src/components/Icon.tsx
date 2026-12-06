@@ -24,6 +24,7 @@ const PATHS: Record<string, string> = {
   trash:'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14',
   trophy: 'M8 4h8v5a4 4 0 01-8 0zM8 6H4c0 3 2 4 4 4M16 6h4c0 3-2 4-4 4M12 13v4M8 21h8M10 17h4v4',
   timer: 'M12 22a8 8 0 100-16 8 8 0 000 16zM12 10v4M9 2h6',
+  flip: 'M3 8h3.500L8.500 5h7l2 3H21v11H3zM8.800 13a3.300 3.300 0 015.900-2M15.200 13a3.300 3.300 0 01-5.900 2M14.700 8.700V11h-2.300M9.300 17.300V15h2.300',
 }
 
 export default function Icon({ name, size = 22 }: { name: keyof typeof PATHS | string; size?: number }) {
