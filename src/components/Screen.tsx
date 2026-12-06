@@ -26,7 +26,7 @@ export function ScreenPage({
   footer,
   children,
 }: {
-  title: string
+  title: ReactNode
   onBack: () => void
   right?: ReactNode
   footer?: ReactNode

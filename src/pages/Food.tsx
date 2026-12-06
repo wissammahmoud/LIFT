@@ -1,27 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { AnimatePresence, motion } from 'motion/react'
+import { useCallback, useState } from 'react'
+import { motion } from 'motion/react'
 import { FoodPicture, Ring } from '../components/FoodBits'
-import FoodDetail from '../components/FoodDetail'
-import FoodForm from '../components/FoodForm'
 import Icon from '../components/Icon'
-import ScanScreen from '../components/ScanScreen'
-import { Screen, ScreenPage } from '../components/Screen'
-import SearchScreen from '../components/SearchScreen'
 import { Card, Header, NumberInput, Sheet } from '../components/ui'
-import { uid } from '../lib/auth'
 import { fromIso, isoDate, longDate, periodStart } from '../lib/dates'
-import { MACROS, mealAt, MEALS, NUTRIENTS, scale, show, totals, type Entry, type Food as FoodItem, type Meal, type NutrientKey } from '../lib/food'
-import { EMPTY_BOOK, useFood, type Targets } from '../lib/foodStore'
+import { mealEntries } from '../lib/diary'
+import { MACROS, mealAt, MEALS, NUTRIENTS, scale, show, totals, type NutrientKey } from '../lib/food'
+import { EMPTY_BOOK, useFood, useFoodReady, type Targets } from '../lib/foodStore'
+import { logEntries, useFoodUi } from '../lib/foodUi'
 import { useUser } from '../lib/store'
-
-type View = { meal: Meal } & (
-  | { name: 'scan' }
-  | { name: 'search'; words?: string }
-  | { name: 'food'; food: FoodItem; entry?: Entry; scanned?: boolean }
-  | { name: 'form'; food?: FoodItem; code?: string; entry?: Entry }
-)
-type Layer = View & { id: string }
 
 const BARS = [
   { key: 'protein', label: 'Protein', color: 'var(--protein)' },
@@ -29,54 +16,25 @@ const BARS = [
   { key: 'fat', label: 'Fat', color: 'var(--fat)' },
 ] as const
 
-function useFoodReady() {
-  const [ready, setReady] = useState(useFood.persist.hasHydrated())
-  useEffect(() => {
-    const off = useFood.persist.onFinishHydration(() => setReady(true))
-    if (useFood.persist.hasHydrated()) setReady(true)
-    return off
-  }, [])
-  return ready
-}
-
 const addDays = (date: string, by: number) => {
   const d = new Date(fromIso(date))
   d.setDate(d.getDate() + by)
   return isoDate(d.getTime())
 }
 const weekday = (date: string) => new Intl.DateTimeFormat('en-GB', { weekday: 'narrow' }).format(fromIso(date))
-const mealName = (meal: Meal) => MEALS.find((m) => m.value === meal)!.label
 
 export default function Food() {
   const ready = useFoodReady()
   const user = useUser()
   const book = useFood((s) => s.books[user]) ?? EMPTY_BOOK
-  const { addEntry, updateEntry, removeEntry, remember, setTargets } = useFood.getState()
+  const { setTargets } = useFood.getState()
+  const { push } = useFoodUi.getState()
   const [date, setDate] = useState(isoDate())
-  const [layers, setLayers] = useState<Layer[]>([])
   const [targetsOpen, setTargetsOpen] = useState(false)
   const closeTargets = useCallback(() => setTargetsOpen(false), [])
 
-  const push = (view: View) => setLayers((l) => [...l, { ...view, id: uid() }])
-  const back = () => setLayers((l) => l.slice(0, -1))
-  const closeAll = () => setLayers([])
-
-  const open = layers.length > 0
-  const goBack = useRef(back)
-  goBack.current = back
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && goBack.current()
-    window.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
-    }
-  }, [open])
-
   // Nothing can be added before the saved log has loaded, or it would be overwritten.
-  if (!ready) return <Header title="Food" back />
+  if (!ready) return <Header title="Food" />
 
   const today = isoDate()
   const entries = book.log.filter((e) => e.date === date)
@@ -101,83 +59,11 @@ export default function Food() {
   const nowMeal = () => mealAt(new Date().getHours())
   const left = targets.kcal ? Math.round(targets.kcal - sum.kcal) : null
 
-  const render = (view: Layer, top: boolean) => {
-    const { meal } = view
-    if (view.name === 'scan')
-      return (
-        <Screen key={view.id} className="scan">
-          <ScanScreen
-            active={top}
-            onClose={back}
-            onFood={(food) => push({ name: 'food', meal, food, scanned: true })}
-            onSearch={() => push({ name: 'search', meal })}
-            onManual={(code) => push({ name: 'form', meal, code })}
-          />
-        </Screen>
-      )
-    if (view.name === 'search')
-      return (
-        <SearchScreen
-          key={view.id}
-          title={`Add to ${mealName(meal).toLowerCase()}`}
-          words={view.words}
-          onBack={back}
-          onFood={(food) => push({ name: 'food', meal, food })}
-          onScan={() => push({ name: 'scan', meal })}
-          onManual={() => push({ name: 'form', meal })}
-        />
-      )
-    if (view.name === 'food')
-      return (
-        <FoodDetail
-          key={view.id}
-          food={view.food}
-          grams={view.entry?.grams ?? view.food.serving ?? 100}
-          meal={meal}
-          logged={!!view.entry}
-          scanned={view.scanned}
-          onBack={back}
-          onBetter={() => push({ name: 'search', meal, words: view.food.name })}
-          onCorrect={() => push({ name: 'form', meal, food: view.food, entry: view.entry })}
-          onRemove={() => {
-            removeEntry(user, view.entry!.id)
-            closeAll()
-          }}
-          onSave={(grams, chosen) => {
-            if (view.entry) updateEntry(user, { ...view.entry, food: view.food, grams, meal: chosen })
-            else addEntry(user, { id: uid(), date, meal: chosen, grams, food: view.food })
-            closeAll()
-          }}
-        />
-      )
-    return (
-      <ScreenPage key={view.id} title={view.food ? 'Edit values' : 'New food'} onBack={back}>
-        <FoodForm
-          food={view.food}
-          code={view.code}
-          onSave={(food) => {
-            remember(user, food)
-            const entry = view.entry && { ...view.entry, food }
-            if (entry) updateEntry(user, entry)
-            // The form gives way to the food, replacing the older copy of it if that is underneath.
-            setLayers((l) => {
-              const under = l.slice(0, -1)
-              const last = under[under.length - 1]
-              const replaced = view.food && last?.name === 'food' ? under.slice(0, -1) : under
-              return [...replaced, { id: uid(), name: 'food', meal, food, entry }]
-            })
-          }}
-        />
-      </ScreenPage>
-    )
-  }
-
   return (
     <>
       <Header
         title="Food"
         sub={dayName}
-        back
         right={
           <button className="icon-btn" onClick={() => setTargetsOpen(true)} aria-label="Daily targets">
             <Icon name="settings" />
@@ -254,10 +140,10 @@ export default function Food() {
       </Card>
 
       <div className="quick-add">
-        <button className="quick-search" onClick={() => push({ name: 'search', meal: nowMeal() })}>
+        <button className="quick-search" onClick={() => push({ name: 'add', meal: nowMeal(), date })}>
           <Icon name="search" size={20} /> Search food
         </button>
-        <motion.button className="quick-scan" whileTap={{ scale: 0.94 }} onClick={() => push({ name: 'scan', meal: nowMeal() })}>
+        <motion.button className="quick-scan" whileTap={{ scale: 0.94 }} onClick={() => push({ name: 'scan', meal: nowMeal(), date })}>
           <Icon name="barcode" /> Scan
         </motion.button>
       </div>
@@ -265,24 +151,27 @@ export default function Food() {
       {MEALS.map((m, i) => {
         const list = entries.filter((e) => e.meal === m.value)
         const meal = totals(list)
+        const before = list.length ? [] : mealEntries(book.log, addDays(date, -1), m.value)
         return (
           <Card key={m.value} className="meal" delay={0.04 * i}>
             <div className="meal-head">
               <h2>{m.label}</h2>
               {list.length > 0 && <span>{show(meal.sum.kcal, 'kcal')} kcal</span>}
-              <button onClick={() => push({ name: 'search', meal: m.value })} aria-label={`Add to ${m.label.toLowerCase()}`}>
+              <button onClick={() => push({ name: 'add', meal: m.value, date })} aria-label={`Add to ${m.label.toLowerCase()}`}>
                 <Icon name="plus" size={20} />
               </button>
             </div>
             {list.map((e) => {
               const eaten = scale(e.food.per100, e.grams)
               return (
-                <button key={e.id} className="choice" onClick={() => push({ name: 'food', meal: e.meal, food: e.food, entry: e })}>
+                <button key={e.id} className="choice" onClick={() =>
+                  push(e.food.quick ? { name: 'quick', meal: e.meal, date, entry: e } : { name: 'food', meal: e.meal, date, food: e.food, entry: e })
+                }>
                   <FoodPicture food={e.food} />
                   <span>
                     <strong>{e.food.name}</strong>
                     <small>
-                      {Math.round(e.grams * 10) / 10} g · P {show(eaten.protein, 'protein')} · C {show(eaten.carbs, 'carbs')} · F {show(eaten.fat, 'fat')}
+                      {e.food.quick ? 'Quick add' : `${Math.round(e.grams * 10) / 10} g`} · P {show(eaten.protein, 'protein')} · C {show(eaten.carbs, 'carbs')} · F {show(eaten.fat, 'fat')}
                     </small>
                   </span>
                   <em>
@@ -292,6 +181,20 @@ export default function Food() {
                 </button>
               )
             })}
+            {before.length > 0 && (
+              <button
+                className="copy-meal"
+                onClick={() =>
+                  logEntries(
+                    user,
+                    before.map((e) => ({ date, meal: e.meal, grams: e.grams, food: e.food })),
+                    `Copied ${m.label.toLowerCase()}`,
+                  )
+                }
+              >
+                Copy {date === today ? 'yesterday' : 'the day before'} · {show(totals(before).sum.kcal, 'kcal')} kcal
+              </button>
+            )}
           </Card>
         )
       })}
@@ -309,8 +212,6 @@ export default function Food() {
           </p>
         </details>
       )}
-
-      {createPortal(<AnimatePresence>{layers.map((view, i) => render(view, i === layers.length - 1))}</AnimatePresence>, document.body)}
 
       <Sheet open={targetsOpen} onClose={closeTargets} title="Daily targets">
         <TargetsForm

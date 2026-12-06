@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { useStore } from './lib/store'
 import Logo from './components/Logo'
+import FoodLayers from './components/FoodLayers'
 import NavBar from './components/NavBar'
 import RestTimer from './components/RestTimer'
 import Login from './pages/Login'
@@ -77,6 +78,7 @@ export default function App() {
       </AnimatePresence>
       <RestTimer />
       <NavBar />
+      <FoodLayers />
     </div>
   )
 }

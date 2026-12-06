@@ -40,6 +40,8 @@ export interface Food {
   serving?: number
   image?: string
   source: 'off' | 'mine'
+  /** Calories typed in directly, not a food that can be added again. */
+  quick?: boolean
 }
 
 export interface Entry {

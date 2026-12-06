@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import Icon from '../components/Icon'
+import TodayFood from '../components/TodayFood'
 import ThemeToggle from '../components/ThemeToggle'
 import WorkoutRow from '../components/WorkoutRow'
 import BodyMap, { HeatLegend } from '../components/BodyMap'
@@ -52,6 +53,8 @@ export default function Home() {
         </button>
       )}
 
+      <TodayFood />
+
       <Card className="week">
         <div className="ring">
           <svg viewBox="0 0 120 120">
@@ -95,15 +98,6 @@ export default function Home() {
         <Stat label="New records" value={week.records} />
         <Stat label="Cardio" value={week.cardioMinutes} unit="min" />
       </div>
-
-      <Link className="row" to="/food">
-        <Icon name="barcode" />
-        <span>
-          <strong>Food (beta)</strong>
-          <small>Scan barcodes and track macros</small>
-        </span>
-        <Icon name="next" />
-      </Link>
 
       <Card delay={0.1}>
         <h2>Muscles this week</h2>

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { hasMacros, type Entry, type Food, type Nutrients } from './food'
@@ -53,7 +54,7 @@ export const useFood = create<State>()(
 
       return {
         books: {},
-        addEntry: (user, entry) => change(user, (b) => ({ log: [...b.log, entry], foods: first(b.foods, entry.food) })),
+        addEntry: (user, entry) => change(user, (b) => ({ log: [...b.log, entry], foods: entry.food.quick ? b.foods : first(b.foods, entry.food) })),
         updateEntry: (user, entry) =>
           change(user, (b) => ({ log: b.log.map((e) => (e.id === entry.id ? entry : e)) })),
         removeEntry: (user, id) => change(user, (b) => ({ log: b.log.filter((e) => e.id !== id) })),
@@ -73,3 +74,14 @@ export const useFood = create<State>()(
     { name: 'fitness-app-food', version: 1, storage: createJSONStorage(() => idb) },
   ),
 )
+
+/** True once the saved log has been read from the device. */
+export function useFoodReady() {
+  const [ready, setReady] = useState(useFood.persist.hasHydrated())
+  useEffect(() => {
+    const off = useFood.persist.onFinishHydration(() => setReady(true))
+    if (useFood.persist.hasHydrated()) setReady(true)
+    return off
+  }, [])
+  return ready
+}
