@@ -5,16 +5,21 @@ const TYPE_INSTEAD = 'Type the number under the bars instead.'
 
 type Abilities = { zoom?: { min: number; max: number }; torch?: boolean }
 
+const MANY_LENSES = /back (triple|dual wide|dual) camera/i
+const BACK = /back|rear|environment/i
+const SMALL_LENS = /ultra|telephoto/i
+
 /**
- * iPhones with several back lenses offer them as one camera that changes lens by itself when
- * something is close. The default camera cannot, so small barcodes stay blurred.
+ * Makes sure the camera is one on the back. iPhones with several back lenses offer them as one
+ * camera that changes lens by itself when something is close, which keeps small barcodes sharp.
  */
-async function closeUpCamera(current: MediaStream, open: (which: MediaTrackConstraints) => Promise<MediaStream>) {
+async function backCamera(current: MediaStream, open: (which: MediaTrackConstraints) => Promise<MediaStream>) {
   try {
-    const found = (await navigator.mediaDevices.enumerateDevices()).find(
-      (d) => d.kind === 'videoinput' && /back (triple|dual wide) camera/i.test(d.label),
-    )
-    if (!found || current.getVideoTracks()[0]?.getSettings().deviceId === found.deviceId) return null
+    const track = current.getVideoTracks()[0]
+    const facing = track?.getSettings().facingMode === 'user' || /front|user/i.test(track?.label ?? '')
+    const backs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && BACK.test(d.label))
+    const found = backs.find((d) => MANY_LENSES.test(d.label)) ?? (facing ? (backs.find((d) => !SMALL_LENS.test(d.label)) ?? backs[0]) : undefined)
+    if (!found || track?.getSettings().deviceId === found.deviceId) return null
     return await open({ deviceId: { exact: found.deviceId } })
   } catch {
     return null
@@ -110,11 +115,13 @@ export default function BarcodeScanner({ reading, onCode }: { reading: boolean; 
     const camera = (which: MediaTrackConstraints) =>
       navigator.mediaDevices.getUserMedia({ video: { ...which, width: { ideal: 1920 }, height: { ideal: 1080 } } })
 
-    camera({ facingMode: { ideal: 'environment' } })
+    // The back camera is required; only a device without one (a computer) falls back to any camera.
+    camera({ facingMode: { exact: 'environment' } })
+      .catch(() => camera({ facingMode: { ideal: 'environment' } }))
       .then(async (first) => {
         stream = first
         if (over) return release()
-        const better = await closeUpCamera(first, camera)
+        const better = await backCamera(first, camera)
         if (better) {
           release()
           stream = better
